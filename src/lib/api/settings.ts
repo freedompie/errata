@@ -32,6 +32,7 @@ export const settings = {
     imageReferences?: string[]
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
+    agentTimeoutSeconds?: number
   }) =>
     apiFetch<StoryMeta>(`/stories/${storyId}/settings`, {
       method: 'PATCH',
