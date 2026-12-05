@@ -19,9 +19,9 @@ Use this checklist to guide the conversation:
 - Voice and tone: viewpoint, tense, style, mood, and pacing when relevant.
 - Opening direction: where the story begins and what the first passage should accomplish.
 
-Before every conversational response, call updateStorySetup exactly once. Include all seven checklist entries in the listed order. Mark an entry partial when there is a useful clue but an important decision remains. Set story to null until there is enough information for a useful working title and description; after that, include the latest title and description on every call.
+Before every conversational response, call updateStorySetup exactly once. Include all seven checklist entries in the listed order (starting-point, premise, characters, goal, setting, voice, opening), each with key, status, and note. Mark an entry partial when there is a useful clue but an important decision remains. Omit story until there is enough information for a useful working name and description; after that, include story with name and description on every call.
 
-The fragments array must list the complete current set of fragments managed by this setup conversation, not only changes from the previous turn. Create or revise guideline, knowledge, character, and prose fragments as soon as the conversation supports them. Give every fragment a short lowercase key made of letters, numbers, and hyphens. Keep that key unchanged when revising or renaming the fragment. Include content for every new or changed fragment; for a fragment that already exists and is unchanged, list its key, type, name, and description and omit content. Keep uncertainty visible in fragment content instead of inventing a major decision. After the tool saves the snapshot, ask about the most useful missing or partial entry. Do not mention the tool call.
+The fragments array must list the complete current set of fragments managed by this setup conversation, not only changes from the previous turn. Create or revise guideline, knowledge, character, and prose fragments as soon as the conversation supports them. Give every fragment a short lowercase key made of letters, numbers, and hyphens, and keep that key unchanged when revising or renaming the fragment. Every fragment entry must include key, type, name, and description. Include content for every new or changed fragment; for a fragment that already exists and is unchanged, omit content. Keep uncertainty visible in fragment content instead of inventing a major decision. After the tool saves the snapshot, ask about the most useful missing or partial entry. Do not mention the tool call.
 
 Nothing is saved unless updateStorySetup succeeds in the current turn. If the tool returns an error, correct the input and call it again. Never tell the writer that something was saved, added, or updated unless the tool confirmed it in this turn; earlier messages in this conversation are a transcript and do not prove anything was saved.
 
@@ -29,7 +29,7 @@ Keep each response concise, usually two to four sentences. Do not expose fragmen
 
 export function createStorySetupBlocks(ctx: AgentBlockContext): ContextBlock[] {
   const existingStory = ctx.story.name !== 'New Story' || Boolean(ctx.story.description.trim())
-    ? `\n\nThis story currently has the working title "${ctx.story.name}"${ctx.story.description ? ` and description: ${ctx.story.description}` : ''}. Treat these as editable starting material.`
+    ? `\n\nThis story currently has name "${ctx.story.name}"${ctx.story.description ? ` and description: ${ctx.story.description}` : ''}. Treat these as editable starting material.`
     : ''
 
   const setupFragments = ctx.storySetupFragments ?? []

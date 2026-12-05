@@ -9,11 +9,11 @@ import {
 } from '../fragments/storage'
 import { addProseSection } from '../fragments/prose-chain'
 import type { Fragment } from '../fragments/schema'
-import type { StorySetupDraftFragment } from './schema'
+import { STORY_SETUP_DESCRIPTION_MAX, type StorySetupDraftFragment } from './schema'
 
 interface SetupStoryDraft {
   name: string
-  description: string
+  description?: string
 }
 
 export interface StorySetupSyncInput {
@@ -23,6 +23,7 @@ export interface StorySetupSyncInput {
 
 export interface PersistedStorySetupFragment extends StorySetupDraftFragment {
   id: string
+  description: string
   content: string
 }
 
@@ -48,7 +49,29 @@ export async function listStorySetupFragmentContext(
   }
 }
 
-function makeSetupFragment(draft: StorySetupDraftFragment & { content: string }, order: number): Fragment {
+function deriveFragmentDescription(content: string, fallbackName: string): string {
+  const withoutHeadings = content
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line.length > 0 && !/^#{1,6}\s/.test(line))
+    .join(' ')
+  const cleaned = (withoutHeadings || content)
+    .replace(/^[-*>#\s]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return fallbackName.trim().slice(0, STORY_SETUP_DESCRIPTION_MAX)
+  const sentenceMatch = cleaned.match(/^(.+?[.!?])(?:\s|$)/)
+  const candidate = sentenceMatch && sentenceMatch[1].length <= 140
+    ? sentenceMatch[1]
+    : cleaned
+  if (candidate.length <= 120) return candidate
+  return `${candidate.slice(0, 117).trimEnd()}...`
+}
+
+function makeSetupFragment(
+  draft: StorySetupDraftFragment & { description: string; content: string },
+  order: number,
+): Fragment {
   const now = new Date().toISOString()
   return {
     id: generateFragmentId(draft.type),
@@ -93,18 +116,24 @@ export async function syncStorySetupSnapshot(
   dataDir: string,
   storyId: string,
   input: StorySetupSyncInput,
-): Promise<{ story: SetupStoryDraft | null; fragments: PersistedStorySetupFragment[] }> {
+): Promise<{ story: { name: string; description: string } | null; fragments: PersistedStorySetupFragment[] }> {
   return withKeyLock(`story-setup:${storyId}`, async () => {
     const story = await getStory(dataDir, storyId)
     if (!story) throw new Error(`Story ${storyId} not found`)
 
+    let persistedStory: { name: string; description: string } | null = null
     if (input.story) {
+      const nextName = input.story.name.trim()
+      const nextDescription = input.story.description !== undefined
+        ? input.story.description.trim()
+        : story.description
       await updateStory(dataDir, {
         ...story,
-        name: input.story.name.trim(),
-        description: input.story.description.trim(),
+        name: nextName,
+        description: nextDescription,
         updatedAt: new Date().toISOString(),
       })
+      persistedStory = { name: nextName, description: nextDescription }
     }
 
     const existing = await listFragments(dataDir, storyId)
@@ -130,10 +159,11 @@ export async function syncStorySetupSnapshot(
     for (const draft of input.fragments) {
       const current = setupByKey.get(draft.key)
       if (current) {
+        const description = draft.description?.trim()
         const content = draft.content?.trim()
         const updated = await updateFragmentVersioned(dataDir, storyId, current.id, {
           name: draft.name,
-          description: draft.description,
+          ...(description ? { description } : {}),
           ...(content ? { content } : {}),
         }, { reason: 'story-setup' })
         if (!updated) throw new Error(`Story setup fragment ${current.id} disappeared during update`)
@@ -141,7 +171,9 @@ export async function syncStorySetupSnapshot(
         continue
       }
 
-      const created = makeSetupFragment({ ...draft, content: draft.content as string }, order++)
+      const content = draft.content as string
+      const description = draft.description?.trim() || deriveFragmentDescription(content, draft.name)
+      const created = makeSetupFragment({ ...draft, description, content }, order++)
       await createFragment(dataDir, storyId, created)
       if (created.type === 'prose') {
         await addProseSection(dataDir, storyId, created.id)
@@ -153,6 +185,6 @@ export async function syncStorySetupSnapshot(
       .sort((a, b) => a.order - b.order)
       .map(toPersisted)
 
-    return { story: input.story, fragments }
+    return { story: persistedStory, fragments }
   })
 }

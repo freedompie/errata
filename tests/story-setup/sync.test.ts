@@ -152,4 +152,36 @@ describe('story setup fragment sync: partial snapshots', () => {
     expect(result.fragments.map(f => f.key).sort()).toEqual(['city', 'mara'])
     expect(await listFragments(dataDir, 'story-setup-sync')).toHaveLength(2)
   })
+
+  it('derives a fallback description for new fragments and preserves existing descriptions when omitted', async () => {
+    const first = await syncStorySetupSnapshot(dataDir, 'story-setup-sync', {
+      story: { name: 'Happy story', description: 'A happy story about a rabbit and a turtle.' },
+      fragments: [{
+        key: 'char-rabbit',
+        type: 'character',
+        name: 'The Rabbit',
+        content: 'A rabbit who is characterized by speed and happiness. Loves sunny meadows.',
+      }],
+    })
+
+    expect(first.fragments[0].description).toBe('A rabbit who is characterized by speed and happiness.')
+
+    const second = await syncStorySetupSnapshot(dataDir, 'story-setup-sync', {
+      story: { name: 'Very Happy Story' },
+      fragments: [{
+        key: 'char-rabbit',
+        type: 'character',
+        name: 'The Speedy Rabbit',
+      }],
+    })
+
+    expect(second.fragments[0]).toMatchObject({
+      name: 'The Speedy Rabbit',
+      description: 'A rabbit who is characterized by speed and happiness.',
+      content: 'A rabbit who is characterized by speed and happiness. Loves sunny meadows.',
+    })
+    const updatedStory = await getStory(dataDir, 'story-setup-sync')
+    expect(updatedStory?.name).toBe('Very Happy Story')
+    expect(updatedStory?.description).toBe('A happy story about a rabbit and a turtle.')
+  })
 })

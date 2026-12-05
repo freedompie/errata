@@ -215,7 +215,9 @@ export function StoryWizard({ storyId, onComplete }: StoryWizardProps) {
           setStreamingText(accumulated)
         } else if (value.type === 'tool-result' && value.toolName === 'updateStorySetup') {
           // Only a successful save updates the rail: the tool returns the real
-          // on-disk set, so what the writer sees here is what exists.
+          // on-disk set, so what the writer sees here is what exists. Clear any
+          // error from an earlier failed attempt in the same turn.
+          setError(null)
           const saved = value.result as {
             checklist?: StorySetupChecklistItem[]
             fragments?: StorySetupDraftFragment[]

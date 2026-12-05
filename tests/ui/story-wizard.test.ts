@@ -82,5 +82,69 @@ describe('StoryWizard', () => {
       [{ role: 'user', content: 'I have a premise, but it is still rough.' }],
       expect.any(AbortSignal),
     )
+    chatSpy.mockRestore()
+  })
+
+  it('clears a transient updateStorySetup error when a retry in the same turn succeeds', async () => {
+    const chatSpy = vi.spyOn(api.storySetup, 'chat').mockResolvedValue(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue({
+            type: 'tool-error',
+            id: 'call-1',
+            toolName: 'updateStorySetup',
+            args: {},
+            error: 'Invalid input for tool updateStorySetup',
+          })
+          controller.enqueue({
+            type: 'tool-result',
+            id: 'call-2',
+            toolName: 'updateStorySetup',
+            result: {
+              saved: true,
+              checklist: [
+                { key: 'starting-point', status: 'partial', note: 'Character idea' },
+              ],
+              fragments: [
+                {
+                  id: 'ch-rabbit',
+                  key: 'char-rabbit',
+                  type: 'character',
+                  name: 'The Rabbit',
+                  description: 'Speedy and happy',
+                  content: 'A rabbit who is characterized by speed and happiness.',
+                },
+              ],
+            },
+          })
+          controller.enqueue({ type: 'text', text: 'What kind of trouble could test their happiness?' })
+          controller.enqueue({ type: 'finish', finishReason: 'stop', stepCount: 2 })
+          controller.close()
+        },
+      }),
+    )
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+
+    const { getByText, queryByRole } = render(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(StoryWizard, {
+          storyId: 'story-retry-clears-error',
+          onComplete: () => undefined,
+        }),
+      ),
+    )
+
+    fireEvent.click(getByText('A character'))
+
+    await waitFor(() => {
+      expect(getByText('The Rabbit')).toBeTruthy()
+    })
+    expect(queryByRole('alert')).toBeNull()
+    chatSpy.mockRestore()
   })
 })
